@@ -1,0 +1,26 @@
+{
+ "comparison": "paired per-prompt tau_k9 at block 16, 32 frozen math500 prompts, ar_len 128, max_new 48, seed 0",
+ "unit": "tau_k9 = mean over that prompt's rounds of min(accepted, 9)",
+ "qdq8": {
+  "bf16_tau9": 4.866776279276279,
+  "mean_diff": 0.0331508769008769,
+  "ci95": [
+   -0.02979104229104232,
+   0.10625000000000001
+  ],
+  "ratio": 1.0068116706005248,
+  "wins": 4,
+  "losses": 3
+ },
+ "qdq4": {
+  "bf16_tau9": 4.866776279276279,
+  "mean_diff": -0.035171252358752327,
+  "ci95": [
+   -0.20038867382617376,
+   0.12410089910089908
+  ],
+  "ratio": 0.9927731931076185,
+  "wins": 14,
+  "losses": 12
+ }
+}

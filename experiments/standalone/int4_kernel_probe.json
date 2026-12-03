@@ -1,0 +1,43 @@
+{
+ "op": "torch.ops.aten._weight_int4pack_mm via torchao.quantization.linear_quant_modules.Int4WeightOnlyQuantizer",
+ "format": "int4 weight-only, group 128, inner_k_tiles 8, bf16 activations",
+ "gpu": "NVIDIA A100 80GB PCIe",
+ "sm": "80",
+ "torch": "2.14.1+cu130",
+ "torch_cuda": "13.0",
+ "rel_err_vs_bf16": 0.1005304604768753,
+ "rows": [
+  {
+   "batch": 1,
+   "bf16_ms": 0.02410916000371799,
+   "int4_ms": 0.027201199991395697,
+   "speedup": 0.8863270742226157
+  },
+  {
+   "batch": 8,
+   "bf16_ms": 0.024048439991020132,
+   "int4_ms": 0.028513720026239753,
+   "speedup": 0.8433988960012777
+  },
+  {
+   "batch": 16,
+   "bf16_ms": 0.024233139993157238,
+   "int4_ms": 0.04097197997907642,
+   "speedup": 0.5914564052196799
+  },
+  {
+   "batch": 32,
+   "bf16_ms": 0.024694620005902834,
+   "int4_ms": 0.06566470001416747,
+   "speedup": 0.3760714661085005
+  },
+  {
+   "batch": 48,
+   "bf16_ms": 0.025470139989920426,
+   "int4_ms": 0.09587799999280833,
+   "speedup": 0.2656515571020558
+  }
+ ],
+ "fp16_activations": "rejected: RuntimeError Expected A.dtype() == at::kBFloat16",
+ "verdict": "int4 is slower than bf16 at every batch measured"
+}

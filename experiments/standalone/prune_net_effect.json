@@ -1,0 +1,77 @@
+{
+ "derivation": "net = round_gain * tau_ratio, with round_gain = round_ms_bf16 / (round_ms_bf16 - (drafter_ms_bf16 - drafter_ms_pruned4)). Drafter terms from experiments/standalone/drafter_cost*.json, tau ratios from accept_prune_summary.json, rounds from results/A0_math500_c{1,8,32}_s0.json. The subtraction assumes the round shrinks by exactly the drafter delta: a projection until the pruned drafter runs inside the engine, and the plan does not need it because the sign is unambiguous.",
+ "weight_bytes_bf16": 1711360000.0,
+ "rows": [
+  {
+   "arm": "prune4",
+   "c": 1,
+   "drafter_ms_bf16": 5.409280061721802,
+   "drafter_ms_prune4": 4.2987518310546875,
+   "drafter_saved_ms": 1.1105282306671143,
+   "round_gain": 1.0776621856094566,
+   "tau_ratio": 0.6579990295516928,
+   "net_tokps_ratio_projected": 0.7091006723155786,
+   "breakeven_tau_ratio": 0.9279345729612515
+  },
+  {
+   "arm": "prune2",
+   "c": 1,
+   "drafter_ms_bf16": 5.409280061721802,
+   "drafter_ms_prune4": 4.2987518310546875,
+   "drafter_saved_ms": 1.1105282306671143,
+   "round_gain": 1.0776621856094566,
+   "tau_ratio": 0.8373144230409695,
+   "net_tokps_ratio_projected": 0.9023420911766523,
+   "breakeven_tau_ratio": 0.9279345729612515
+  },
+  {
+   "arm": "prune4",
+   "c": 8,
+   "drafter_ms_bf16": 5.465087890625,
+   "drafter_ms_prune4": 4.4119040966033936,
+   "drafter_saved_ms": 1.0531837940216064,
+   "round_gain": 1.057357277853522,
+   "tau_ratio": 0.6579990295516928,
+   "net_tokps_ratio_projected": 0.695740062717037,
+   "breakeven_tau_ratio": 0.9457541182579651
+  },
+  {
+   "arm": "prune2",
+   "c": 8,
+   "drafter_ms_bf16": 5.465087890625,
+   "drafter_ms_prune4": 4.4119040966033936,
+   "drafter_saved_ms": 1.0531837940216064,
+   "round_gain": 1.057357277853522,
+   "tau_ratio": 0.8373144230409695,
+   "net_tokps_ratio_projected": 0.8853404990540918,
+   "breakeven_tau_ratio": 0.9457541182579651
+  },
+  {
+   "arm": "prune4",
+   "c": 32,
+   "drafter_ms_bf16": 8.39577579498291,
+   "drafter_ms_prune4": 6.766592025756836,
+   "drafter_saved_ms": 1.6291837692260742,
+   "round_gain": 1.0331763265117788,
+   "tau_ratio": 0.6579990295516928,
+   "net_tokps_ratio_projected": 0.6798290202005334,
+   "breakeven_tau_ratio": 0.9678889985567235
+  },
+  {
+   "arm": "prune2",
+   "c": 32,
+   "drafter_ms_bf16": 8.39577579498291,
+   "drafter_ms_prune4": 6.766592025756836,
+   "drafter_saved_ms": 1.6291837692260742,
+   "round_gain": 1.0331763265117788,
+   "tau_ratio": 0.8373144230409695,
+   "net_tokps_ratio_projected": 0.8650934397327984,
+   "breakeven_tau_ratio": 0.9678889985567235
+  }
+ ],
+ "note_weight": {
+  "bf16_MiB": 2000,
+  "prune4_MiB": 1632,
+  "params_prune4": 855680000
+ }
+}

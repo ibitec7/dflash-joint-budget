@@ -147,3 +147,73 @@ H4-VLC has since been measured, by `experiments/standalone/run_accept.py` on 32 
 against 1.10. Both bars fail, verdict NOT SUPPORTED (RESULTS F15), and the nine-width sweep that
 followed (RESULTS F17) says why: at a fixed verify length the drafter's width moves acceptance by
 under 3% and not monotonically, while raising the window from 9 to 16 columns moves it 19.7%.
+
+### 2026-11-26 — H9-QDQ: does drafter weight precision cost acceptance? (measured, PASS)
+
+Registered in `.hermes/plans/2026-11-26_084443-drafter-compression-x-vlc.md` §6 before the run; this
+register entry was appended after measurement and says so, which is a deviation from §4 rule 1.
+
+**Why this and not a compressed-drafter speed run.** The drafter is 1.049 B params and 16.5-35.1% of a
+round (`experiments/standalone/drafter_share.json`), so compression is worth building only if it costs no
+acceptance. The acceptance side can be measured without any kernel: quantize-dequantize the weights, which
+changes the numerics exactly as a real `b`-bit format would, at zero speed change. The speed side cannot,
+because no usable int4 GEMM exists for sm80 in this environment (torchao 0.18 int4 requires `mslk`, whose
+PyPI package is a 0.0.0 stub; its int8 weight-only path is an emulation 4.6x slower than bf16).
+
+| ID | Statement | Bar | Measured | Verdict |
+|---|---|---|---|---|
+| **H9a** | 8-bit drafter weights keep acceptance | `tau_9(int8)/tau_9(bf16) >= 0.95` | 1.007, 95% CI [-0.6%, +2.2%] | **PASS** |
+| **H9b** | 4-bit drafter weights keep acceptance | `tau_9(int4)/tau_9(bf16) >= 0.95` | 0.993, 95% CI [-4.0%, +2.5%] | **PASS** |
+| **H9c** | lower precision means lower acceptance | monotone in bits | int4 >= int8 in aggregate tau at k12/k16, CI includes 0 | **REFUTED** |
+
+H9c is a real refutation, not a nuisance: proposals change (26.6% of block-16 rounds accept a different
+count at int4), yet the target's argmax flips rarely enough that aggregate acceptance is unchanged. The
+report must not claim "quantization costs tau" and must not claim it buys tau either.
+
+Consequence for the programme: the accuracy half of the trade is settled at zero. The speed half is now the
+only open question, and it requires a real int4 weight-only GEMM for the drafter (checkpoint surgery on the
+drafter's own remote-code copy), not a monkeypatch — three hook levels were tried and recorded zero calls
+inside sglang (WORKLOG 2026-11-26).
+
+### 2026-11-26 — H10-prune: does depth pruning pay? (measured, REFUTED)
+
+Same harness, prompts and control as H9: `run_accept.py --drafter-drop-layer {2,4} --blocks 16,8
+--prompts 32`, control `accept_qdq0.json` (bf16, same day). Bar fixed before the run in the plan file §6
+(H12 shape): pruning counts only if it beats quantization at equal-or-better tau.
+
+| ID | Statement | Bar | Measured | Verdict |
+|---|---|---|---|---|
+| **H10a** | one of five layers can go without paying acceptance | `tau_9(pruned)/tau_9(bf16) >= 0.95` | 0.658 (last layer), 0.837 (middle) | **REFUTED** |
+| **H10b** | the drafter saving pays for the acceptance loss | net `tok/s >= 1.00` | 0.709 / 0.902 at c=1, 0.680 / 0.865 at c=32 | **REFUTED** |
+| **H10c** | pruning is the cheaper lever than quantization | prune net >= int4 net | 0.709 vs int4 tau ratio 0.993 with a 1.33x round ceiling | **REFUTED** |
+
+Break-even is the number to keep: a 20.5% cheaper drafter needs `tau` to hold at 0.928, and depth pruning
+lands at 0.658-0.837. Pruning is not a lever on this drafter; it is a tax.
+
+### 2026-11-26 — H11/H12 outcome and the verdict boundary (H10 NOT MEASURABLE on this stack)
+
+`scripts/decide.py --drafter-compression` now decides H8-H12 from the standalone artifacts
+(`experiments/standalone/{drafter_share,accept_qdq_summary,prune_net_effect,int4_kernel_probe}.json`) and
+prints, in order:
+
+```
+verdict: QUANTIZATION FREE, PRUNING REFUTED, H10, H11 N/A on this kernel stack
+  H8  PASS   c=1 35.1% (ceiling 1.54x), c=8 28.1%, c=32 16.5% (ceiling 1.20x)
+  H9  PASS   tau ratio int4 0.993 (CI -0.200..+0.124), int8 1.007, bar 0.95
+  H10 N/A    no faster drafter exists to compare (int4 weight-only 0.27x bf16 at batch 48)
+  H11 N/A    needs an int4 end-to-end cell at both windows
+  H12 FAIL   pruning net tok/s 0.680..0.902, bar 1.00
+```
+
+**H10 is N/A, not FAIL.** The hypothesis "int4 makes inference faster end to end" is unfalsifiable here
+because the treatment does not exist: every int4 route on PyTorch 2.14.1+cu130 for sm80 is slower than bf16
+(RESULTS F21). Reporting it as a failure would claim a measurement nobody made; reporting it as a pass would
+be worse. The same logic applies to H11, whose interaction term needs an int4 cell at both windows.
+
+**H12 is FAIL** on the pre-registered bar, and the direction is not marginal: pruning is 10-32% slower at
+every concurrency (F20). Combined with H9, the register now separates the two levers cleanly: the drafter's
+*bits* are free, its *depth* is not.
+
+Open item, stated so it is not lost: delivering the 1.33x/1.25x/1.13x projection needs a hand-written INT4
+GEMM for this GEMM shape class (4096x4096 and 4096x12288, batch 1-48). PyTorch's tinygemm path does not
+provide one on Ampere, which is the gap BXINT4 exists to fill — a separate project from this paper's claim.

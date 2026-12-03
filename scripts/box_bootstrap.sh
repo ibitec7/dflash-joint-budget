@@ -333,7 +333,7 @@ export PY=\"$PY\"
 export PYTHONPATH=\"$REPO:$REPO/src:$REPO/scripts\"
 export HF_HOME=\"$REAL_HOME/.cache/huggingface\"
 export CUDA_HOME=\"${CUDA_HOME:-}\"
-export PATH=\"${CUDA_HOME:+$CUDA_HOME/bin:}$REAL_HOME/.local/bin:\$PATH\"
+export PATH=\"$VENV/bin:${CUDA_HOME:+$CUDA_HOME/bin:}$REAL_HOME/.local/bin:\$PATH\"
 export HF_HUB_ENABLE_HF_TRANSFER=\"\${HF_HUB_ENABLE_HF_TRANSFER:-0}\"
 "
 

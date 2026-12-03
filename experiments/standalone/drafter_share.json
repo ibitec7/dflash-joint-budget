@@ -1,0 +1,45 @@
+{
+ "gate": "G0 drafter share of a serving round",
+ "verdict": "PASS at c=1,8,32 (share 0.35/0.28/0.17 >= 0.10)",
+ "method": "standalone latency of the same drafter module at the serving round's shapes (cache=ctx=128, anchor=1 target-hidden token, block=16, batch=c) divided by the engine's own ms_per_round_p50",
+ "limitation": "NOT observed in-engine: three hook levels (class forward, Module._call_impl, builder-returned instance) recorded zero calls, and sglang's scheduler process is killed without running atexit. The drafter cost is ATTRIBUTED from an equivalent standalone run; the Phase 2 int4-vs-bf16 A/B in the same cell is what confirms it.",
+ "drafter_artifact": "experiments/standalone/drafter_cost.json:rows[*].ms_p50",
+ "drafter_repeat_worst_drift": 0.01819183748941089,
+ "drafter_params": 1048626432,
+ "drafter_weight_bytes": 2097252864,
+ "gpu": "NVIDIA A100 80GB PCIe",
+ "torch": "2.14.1+cu130",
+ "torch_cuda": "13.0",
+ "rows": [
+  {
+   "c": 1,
+   "engine_round_ms_p50": 15.4096,
+   "drafter_ms_p50": 5.409280061721802,
+   "share": 0.35103312621494404,
+   "ceiling_multiple": 1.5409107003683666,
+   "engine_tok_per_s": 301.44,
+   "tau": 5.6387,
+   "engine_record": "results/A0_math500_c1_s0.json:ms_per_round_p50"
+  },
+  {
+   "c": 8,
+   "engine_round_ms_p50": 19.4146,
+   "drafter_ms_p50": 5.465087890625,
+   "share": 0.28149371558646585,
+   "ceiling_multiple": 1.3917762748814775,
+   "engine_tok_per_s": 1390.86,
+   "tau": 5.6414,
+   "engine_record": "results/A0_math500_c8_s0.json:ms_per_round_p50"
+  },
+  {
+   "c": 32,
+   "engine_round_ms_p50": 50.7361,
+   "drafter_ms_p50": 8.39577579498291,
+   "share": 0.16547932921495562,
+   "ceiling_multiple": 1.198292666686479,
+   "engine_tok_per_s": 2245.11,
+   "tau": 5.516,
+   "engine_record": "results/A0_math500_c32_s0.json:ms_per_round_p50"
+  }
+ ]
+}

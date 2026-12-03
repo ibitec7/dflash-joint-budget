@@ -1,0 +1,106 @@
+{
+ "drafter": "z-lab/Qwen3-8B-DFlash-b16",
+ "dtype": "bfloat16",
+ "gpu": "NVIDIA A100 80GB PCIe",
+ "sm": "80",
+ "torch": "2.14.1+cu130",
+ "torch_cuda": "13.0",
+ "block": 16,
+ "hidden": 4096,
+ "target_hidden_dim": 20480,
+ "target_layers": [
+  1,
+  9,
+  17,
+  25,
+  33
+ ],
+ "params": 1048626432,
+ "weight_bytes": 2097252864,
+ "rows": [
+  {
+   "batch": 1,
+   "ctx": 128,
+   "block": 16,
+   "iters": 100,
+   "ms_p50": 5.409280061721802,
+   "ms_p95": 5.545983791351318,
+   "ms_mean": 5.41771776676178,
+   "ms_std": 0.06685247621840514,
+   "out_shape": [
+    1,
+    16,
+    4096
+   ]
+  },
+  {
+   "batch": 4,
+   "ctx": 128,
+   "block": 16,
+   "iters": 100,
+   "ms_p50": 5.379584074020386,
+   "ms_p95": 5.552127838134766,
+   "ms_mean": 5.392619533538818,
+   "ms_std": 0.09106541035118164,
+   "out_shape": [
+    4,
+    16,
+    4096
+   ]
+  },
+  {
+   "batch": 8,
+   "ctx": 128,
+   "block": 16,
+   "iters": 100,
+   "ms_p50": 5.465087890625,
+   "ms_p95": 5.6145920753479,
+   "ms_mean": 5.4818918323516845,
+   "ms_std": 0.07840243976079701,
+   "out_shape": [
+    8,
+    16,
+    4096
+   ]
+  },
+  {
+   "batch": 16,
+   "ctx": 128,
+   "block": 16,
+   "iters": 100,
+   "ms_p50": 5.544447898864746,
+   "ms_p95": 5.755904197692871,
+   "ms_mean": 5.563392004966736,
+   "ms_std": 0.10725284484603022,
+   "out_shape": [
+    16,
+    16,
+    4096
+   ]
+  },
+  {
+   "batch": 32,
+   "ctx": 128,
+   "block": 16,
+   "iters": 100,
+   "ms_p50": 8.39577579498291,
+   "ms_p95": 8.462335586547852,
+   "ms_mean": 8.405299205780029,
+   "ms_std": 0.0356885702926635,
+   "out_shape": [
+    32,
+    16,
+    4096
+   ]
+  }
+ ],
+ "repeat_drift_p50": {
+  "1": -0.014103167885106571,
+  "4": -0.007804335928322859,
+  "8": 0.0018737261279875295,
+  "16": -0.01819183748941089,
+  "32": 0.0040858811426087716
+ },
+ "repeat_worst_abs_drift": 0.01819183748941089,
+ "inputs": "synthetic bf16 at the serving-round shapes (cache=ctx, anchor=1, block=blk, pos=anchor+block); forward is dense so latency is shape-determined; lm_head excluded (a target weight)"
+}

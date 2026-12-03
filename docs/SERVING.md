@@ -86,7 +86,7 @@ ssh <instance>                                  # then, in a NON-login shell:
 git clone <repo> ~/dflash-joint-budget && cd ~/dflash-joint-budget
 bash scripts/box_bootstrap.sh                   # prints only MARK-STEP / MARK-DONE lines
 bash scripts/box_bootstrap.sh --dry-run         # same markers, mutates nothing
-source ~/dflash_env.sh                          # REPO, PY, PYTHONPATH, HF_HOME, CUDA_HOME
+source ~/dflash_env.sh                          # REPO, PY, PYTHONPATH, HF_HOME, CUDA_HOME, venv bin on PATH
 ```
 Read it as markers, not logs: `MARK-STEP <name> ok|FAIL <detail>` and a final `MARK-DONE rc=<n>`;
 rc 0 means every step passed, 2 means it refused to run. Command output is in

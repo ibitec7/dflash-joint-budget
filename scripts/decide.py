@@ -20,6 +20,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "analysis"))
 
 import cost_model as cm  # pyright: ignore[reportMissingImports]
 
+# Pre-registered in .hermes/plans/2026-11-26_084443-drafter-compression-x-vlc.md §6, then recorded in
+# docs/EXPERIMENTS.md (H8-H12). These read the standalone artifacts, not the grid cells, because the
+# drafter's compression is measured there.
+DRAFTER = {
+    "H8_share_min": 0.10,        # drafter share of a round at c=1
+    "H9_tau_ratio_min": 0.95,    # tau(int4)/tau(bf16)
+    "H10_gain_min": 1.05,        # tok/s(int4)/tok/s(bf16), needs a faster drafter to exist
+    "H11_interaction_min": 1.03, # compression gain at 9 columns / at 17 columns
+    "H12_prune_net_min": 1.00,   # pruning must at least break even
+}
+
 REQUIRED = {
     "arm", "benchmark", "concurrency", "seed", "draft_width", "verify_columns", "prompts",
     "tau", "tok_per_s", "ar_tok_per_s", "ms_per_round_p50", "ms_per_round_p95",
@@ -190,11 +201,93 @@ def selftest() -> None:
     print("selftest ok")
 
 
+def drafter_verdict(standalone: Path) -> tuple[str, list[tuple[str, str, str]]]:
+    """H8-H12 from the standalone artifacts. Missing artifact means INCOMPLETE, never a pass."""
+    need = {
+        "share": "drafter_share.json",
+        "qdq": "accept_qdq_summary.json",
+        "prune": "accept_prune_summary.json",
+        "prune_net": "prune_net_effect.json",
+        "probe": "int4_kernel_probe.json",
+    }
+    loaded = {}
+    missing = []
+    for key, name in need.items():
+        path = standalone / name
+        if not path.exists():
+            missing.append(str(path))
+            continue
+        loaded[key] = json.loads(path.read_text())
+
+    rows: list[tuple[str, str, str]] = []
+    if "share" not in loaded:
+        rows.append(("H8", "MISSING", f"{standalone / need['share']} absent"))
+    else:
+        shares = {r["c"]: r["share"] for r in loaded["share"]["rows"]}
+        worst = min(shares.values())
+        detail = ", ".join(f"c={c} {s:.1%} (ceiling {1 / (1 - s):.2f}x)" for c, s in shares.items())
+        rows.append(("H8", "PASS" if worst >= DRAFTER["H8_share_min"] else "FAIL", detail))
+
+    if "qdq" not in loaded:
+        rows.append(("H9", "MISSING", f"{standalone / need['qdq']} absent"))
+    else:
+        q = loaded["qdq"]
+        ratio4, ci4 = q["qdq4"]["ratio"], q["qdq4"]["ci95"]
+        ratio8 = q["qdq8"]["ratio"]
+        ok = ratio4 >= DRAFTER["H9_tau_ratio_min"] and ratio8 >= DRAFTER["H9_tau_ratio_min"]
+        rows.append(("H9", "PASS" if ok else "FAIL",
+                     f"tau ratio int4 {ratio4:.3f} (CI {ci4[0]:+.3f}..{ci4[1]:+.3f}), int8 {ratio8:.3f}, "
+                     f"bar {DRAFTER['H9_tau_ratio_min']}"))
+
+    if "probe" not in loaded:
+        rows.append(("H10", "MISSING", f"{standalone / need['probe']} absent"))
+    else:
+        probe = loaded["probe"]
+        worst = min(r["speedup"] for r in probe["rows"])
+        if worst < 1.0:
+            rows.append(("H10", "N/A",
+                         "no faster drafter exists to compare: int4 weight-only is "
+                         f"{worst:.2f}x bf16 at its worst batch ({probe['verdict']})"))
+        else:
+            rows.append(("H10", "INCOMPLETE",
+                         "kernel is faster than bf16, but the end-to-end int4 cell has not been run"))
+
+    rows.append(("H11", "N/A",
+                 "needs an int4 end-to-end cell at both windows; the kernel is slower, so the "
+                 "interaction cannot be measured here"))
+
+    if "prune_net" not in loaded:
+        rows.append(("H12", "MISSING", f"{standalone / need['prune_net']} absent"))
+    else:
+        nets = [r["net_tokps_ratio_projected"] for r in loaded["prune_net"]["rows"]]
+        taus = ""
+        if "prune" in loaded:
+            p_ = loaded["prune"]
+            taus = (f"; tau ratio {p_['prune4']['ratio']:.3f} (last layer) / "
+                    f"{p_['prune2']['ratio']:.3f} (middle)")
+        rows.append(("H12", "PASS" if min(nets) >= DRAFTER["H12_prune_net_min"] else "FAIL",
+                     f"pruning net tok/s {min(nets):.3f}..{max(nets):.3f}, bar "
+                     f"{DRAFTER['H12_prune_net_min']}{taus}"))
+
+    if missing:
+        return "INCOMPLETE", rows
+    statuses = {h: s for h, s, _ in rows}
+    if any(s == "FAIL" for s in statuses.values()) and any(s == "PASS" for s in statuses.values()):
+        blocked = [h for h, s in statuses.items() if s == "N/A"]
+        tail = f", {', '.join(blocked)} N/A on this kernel stack" if blocked else ""
+        return f"QUANTIZATION FREE, PRUNING REFUTED{tail}", rows
+    if all(s == "PASS" for s in statuses.values()):
+        return "DRAFTER COMPRESSION PAYS", rows
+    return "INCOMPLETE", rows
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--results", default="results")
     ap.add_argument("--benchmark", default="math500")
     ap.add_argument("--selftest", action="store_true")
+    ap.add_argument("--drafter-compression", action="store_true",
+                    help="evaluate H8-H12 from experiments/standalone/*.json instead of the grid")
     ap.add_argument("--adaptive-na", action="store_true",
                     help="record H7 as N/A because this backend exposes no per-request verify "
                          "length; only valid with an E0-Q2 = NO evidence line in docs/RESULTS.md")
@@ -203,6 +296,13 @@ def main() -> int:
     if args.selftest:
         selftest()
         return 0
+
+    if args.drafter_compression:
+        verdict, rows = drafter_verdict(Path("experiments/standalone"))
+        print(f"\nverdict: {verdict}\n")
+        for hid, status, detail in rows:
+            print(f"  {hid}  {status:<10} {detail}")
+        return 1 if verdict == "INCOMPLETE" else 0
 
     results_dir = Path(args.results)
     if (results_dir / "SYNTHETIC_DATA_DO_NOT_USE").exists():

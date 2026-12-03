@@ -59,6 +59,45 @@ def frozen_contexts(tok, target, prompts: list[str], ar_len: int, mode: str) -> 
     return out
 
 
+def qdq_weights(model, bits: int, group: int = 128) -> dict:
+    """Round-trip every Linear weight through `bits`-bit symmetric quantization, in place.
+
+    This is error injection, not a kernel: the weights keep their bf16 dtype, so it changes the
+    drafter's NUMERICS exactly as a real `bits`-bit weight format would (per-output-channel scale for
+    8-bit, per-(row, group) scale for 4-bit) while changing no speed. Its purpose is to price the
+    acceptance side of the trade before anyone builds a kernel for the speed side.
+
+    Embeddings, norms and the model's `fc` projection are left in bf16: they are not the block
+    drafter's GEMMs and quantizing them would confound the reading.
+    """
+    if bits not in (4, 8):
+        raise ValueError(f"bits must be 4 or 8, got {bits}")
+    qmax = 2 ** (bits - 1) - 1
+    n_lin, n_grouped = 0, 0
+    with torch.no_grad():
+        for name, mod in model.named_modules():
+            if not isinstance(mod, torch.nn.Linear) or name.endswith("fc"):
+                continue
+            w = mod.weight.data.float()
+            if bits == 8:
+                scale = w.abs().amax(dim=1, keepdim=True).clamp_min(1e-8) / qmax
+                wq = (w / scale).round().clamp(-qmax - 1, qmax) * scale
+            else:
+                out_c, in_c = w.shape
+                pad = (-in_c) % group
+                wp = torch.nn.functional.pad(w, (0, pad)) if pad else w
+                wg = wp.reshape(out_c, -1, group)
+                scale = wg.abs().amax(dim=2, keepdim=True).clamp_min(1e-8) / qmax
+                wq = ((wg / scale).round().clamp(-qmax - 1, qmax) * scale).reshape(out_c, -1)
+                wq = wq[:, :in_c]
+                n_grouped += 1
+            mod.weight.data.copy_(wq.to(mod.weight.dtype))
+            n_lin += 1
+    return {"bits": bits, "group": group if bits == 4 else "per_channel", "linears": n_lin,
+            "grouped_linears": n_grouped, "qmax": qmax,
+            "note": "QDQ error injection: weights stay bf16, numerics change, speed does not"}
+
+
 def reference_loop(draft, target, embed, lid, mask, blk: int, ids: torch.Tensor, max_new: int,
                    timings: list | None = None):
     """Greedy speculative loop, written to mirror the checkpoint's own spec_generate.
@@ -165,6 +204,13 @@ def main() -> None:
     ap.add_argument("--check-ref", type=int, default=2,
                     help="prompts to diff against spec_generate before measuring; 0 disables")
     ap.add_argument("--max-new", type=int, default=48)
+    ap.add_argument("--drafter-qdq", type=int, default=0, choices=(0, 4, 8),
+                    help="round-trip the drafter's Linear weights through this many bits (error "
+                         "injection: changes numerics, not speed); 0 keeps bf16")
+    ap.add_argument("--qdq-group", type=int, default=128, help="4-bit group size along K")
+    ap.add_argument("--drafter-drop-layer", type=int, default=None,
+                    help="delete this index from the drafter's 5-layer ModuleList (depth pruning); "
+                         "the remote code iterates self.layers, so the count is not baked in")
     ap.add_argument("--out", default="accept.json")
     a = ap.parse_args()
 
@@ -173,6 +219,20 @@ def main() -> None:
     draft = AutoModel.from_pretrained(DRAFT_ID, trust_remote_code=True,
                                       dtype=torch.bfloat16).cuda().eval()
     lid, mask = list(draft.target_layer_ids), int(draft.mask_token_id)
+    dropped = None
+    if a.drafter_drop_layer is not None:
+        n_before = len(draft.layers)
+        if not 0 <= a.drafter_drop_layer < n_before:
+            raise SystemExit(f"drop index {a.drafter_drop_layer} outside 0..{n_before - 1}")
+        del draft.layers[a.drafter_drop_layer]
+        dropped = {"dropped_index": a.drafter_drop_layer, "layers_before": n_before,
+                   "layers_after": len(draft.layers)}
+        print(f"PRUNE {dropped}", flush=True)
+
+    qdq = None
+    if a.drafter_qdq:
+        qdq = qdq_weights(draft, a.drafter_qdq, a.qdq_group)
+        print(f"QDQ {qdq}", flush=True)
     embed = target.model.embed_tokens
     print(f"CONFIG block_size={draft.block_size} mask={mask} layers={lid}")
 
@@ -217,7 +277,10 @@ def main() -> None:
     with open(a.out, "w") as fh:
         json.dump({"rows": rows, "tau": table, "timings": timings,
                    "config": {"block_size": draft.block_size, "layers": lid, "mask": mask,
-                              "prompts": a.prompts, "ar_len": a.ar_len}}, fh, indent=1)
+                              "prompts": a.prompts, "ar_len": a.ar_len,
+                              "drafter_qdq": qdq, "drafter_prune": dropped,
+                              "prompt_mode": a.prompt_mode,
+                              "max_new": a.max_new, "blocks": blocks}}, fh, indent=1)
     print("TAU " + " ".join(f"b{b}:k9={table[f'b{b}_k9']:.2f}" for b in blocks if b >= 9))
     print(f"WROTE {a.out} rows={len(rows)}")
 

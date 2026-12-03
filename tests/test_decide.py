@@ -76,3 +76,23 @@ def test_loader_rejects_incomplete_records(tmp_path):
 def test_loader_accepts_a_full_record(tmp_path):
     (tmp_path / "r.json").write_text(json.dumps(GOOD[0]))
     assert len(decide.load(tmp_path)) == 1
+
+
+def test_drafter_verdict_reads_the_committed_artifacts():
+    """H8-H12 must be decided from the standalone artifacts, and absence must not read as a pass."""
+    verdict, rows = decide.drafter_verdict(ROOT / "experiments" / "standalone")
+    status = {h: s for h, s, _ in rows}
+    assert status["H8"] == "PASS", rows
+    assert status["H9"] == "PASS", rows
+    assert status["H12"] == "FAIL", rows
+    assert status["H10"] == "N/A", "no faster drafter kernel exists on this stack"
+    assert "PRUNING REFUTED" in verdict
+
+
+def test_drafter_verdict_is_incomplete_without_an_artifact(tmp_path):
+    verdict, rows = decide.drafter_verdict(tmp_path)
+    assert verdict == "INCOMPLETE"
+    status = {h: s for h, s, _ in rows}
+    # H11 has no artifact of its own, so it reports N/A; every artifact-backed row must say MISSING
+    assert status.pop("H11") == "N/A"
+    assert set(status.values()) == {"MISSING"}, status

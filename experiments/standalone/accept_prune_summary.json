@@ -1,0 +1,31 @@
+{
+ "control": {
+  "arm": "bf16 (accept_qdq0.json)",
+  "tau9": 4.866776279276279
+ },
+ "comparisons": "paired per-prompt tau_k9, block 16, 32 frozen math500 prompts, same harness/config",
+ "prune4": {
+  "tau9": 3.2023340688089896,
+  "diff": -1.6644422104672896,
+  "ci95": [
+   -2.1570503886453207,
+   -1.2103683758192272
+  ],
+  "ratio": 0.6579990295516928,
+  "wins": 2,
+  "losses": 30,
+  "hash": "8e833b7e3948"
+ },
+ "prune2": {
+  "tau9": 4.075021972351694,
+  "diff": -0.7917543069245856,
+  "ci95": [
+   -1.125057375383904,
+   -0.471252855170715
+  ],
+  "ratio": 0.8373144230409695,
+  "wins": 6,
+  "losses": 26,
+  "hash": "e3bc92c3a991"
+ }
+}

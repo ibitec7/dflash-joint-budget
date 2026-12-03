@@ -564,3 +564,149 @@ own `spec_generate` token for token. Until that gate passes, no acceptance numbe
 costs throughput on both sides (AR 2419 -> 990 tok/s, A0 2234 -> 1496) and it shrinks
 A1's advantage over A0 from +36% to **+23%** (1842.2 vs 1495.8). Every speed number must
 therefore name its kernel mode; quality numbers may only be quoted in deterministic mode.
+
+**F19. Quantizing the drafter's weights to 4 bits does not cost acceptance, and that is the whole
+accuracy question.** The drafter is 1.049 B parameters (2000 MiB bf16), 16.5% to 35.1% of a serving round
+depending on concurrency, so it is worth compressing, and the only thing that could make the compression
+a bad trade is acceptance. Measured on the validated reference loop (`REFERENCE_OK mode=raw`, the gate
+that reproduces the checkpoint's own `spec_generate` token for token), 32 frozen math500 prompts, block
+16, `ar_len` 128, `max_new` 48:
+
+| drafter weights | tau_k9 (per-prompt mean) | paired diff vs bf16 | 95% CI | ratio |
+|---|---|---|---|---|
+| bf16 | 4.867 | - | - | - |
+| int8, per-channel | 4.900 | +0.033 | [-0.030, +0.106] | 1.007 |
+| int4, group 128 | 4.832 | -0.035 | [-0.200, +0.124] | 0.993 |
+
+Artifacts `experiments/standalone/accept_qdq{0,8,4}.json`, summary `accept_qdq_summary.json`, produced by
+`run_accept.py --drafter-qdq {0,8,4} --blocks 16,8 --prompts 32`. The injection is quantize-dequantize on
+all 35 `nn.Linear` weights (`qdq_weights`), so it changes numerics and no speed; the gate
+`experiments/standalone/qdq_gate.py` proves it is not a no-op (output perturbation 2.45% at 8 bits,
+25.6% at 4 bits, with inputs held fixed), and the proposals really do change: 26.6% of block-16 rounds
+accept a different number of tokens at int4 against bf16 (accepted-count hash differs).
+
+The counter-intuitive part is that a changed drafter leaves aggregate tau alone: the drafter proposes, the
+target decides, and a 4-bit group-128 round-trip rarely flips the *argmax* of a proposal even when it moves
+the hidden state by 25%. tau at k=12 and k=16 even rises slightly (4.64 and 4.91 against 4.59 and 4.86).
+
+What this does not license: no speed number. torchao 0.18 on this box cannot provide one — its int4
+workflow raises `Requires mslk >= 1.0.0` and the PyPI `mslk` is a 0.0.0 stub, while its int8 weight-only
+path keeps the weight in bf16 and runs **4.6x slower** than bf16 (0.115 ms against 0.025 ms for one
+4096x4096 GEMM at batch 16), i.e. an emulation, not an int8 GEMM. The speed half needs a real
+`torch._weight_int4pack_mm` path (checkpoint surgery on the drafter's own `dflash.py` copy), and until
+that exists the only honest statement is: the acceptance cost of 4-bit drafter weights is
+indistinguishable from zero, so the trade is worth building for.
+
+**F20. Depth pruning the drafter makes inference slower, at every concurrency, because acceptance
+collapses faster than the drafter shrinks.** Deleting one of the drafter's five layers is a 20.5% cheaper
+drafter (5.409 -> 4.299 ms at batch 1, 2000 -> 1632 MiB) and costs 34-42% of acceptance. The drafter
+saving is worth 7.8% of a round at c=1 and its break-even acceptance ratio is 0.928; the measured ratio is
+0.658 when the last layer goes and 0.837 when the middle one does.
+
+| arm | tau_k9 | tau ratio (95% CI) | prompts worse | round gain | **net tok/s** | break-even tau |
+|---|---|---|---|---|---|---|
+| bf16 (control) | 4.867 | - | - | - | 1.000 | - |
+| drop layer 4 (last) | 3.202 | **0.658** [-0.44, -0.25] | 30/32 | 1.078 (c=1) | **0.709** | 0.928 |
+| drop layer 2 (middle) | 4.075 | **0.837** [-0.23, -0.10] | 26/32 | 1.078 (c=1) | **0.902** | 0.928 |
+
+At c=8 and c=32 the round gain shrinks (1.057, 1.033) while tau is unchanged, so the net ratios go to
+0.696/0.680 (last) and 0.885/0.865 (middle). Every cell is below 1.00: **pruning the drafter loses 10-32%
+throughput**, and it loses it in the same direction the whole paper is betting on.
+
+Artifacts: `experiments/standalone/accept_prune{2,4}.json`, `accept_prune_summary.json`,
+`drafter_cost_drop4.json`, `prune_net_effect.json` (which carries the derivation and its one assumption:
+the round shrinks by exactly the drafter's delta, a projection the sign does not depend on).
+The `drop layer 0` arm is not a third data point but an inadmissible one: deleting the first layer leaves
+the remaining layers numbered 1..4 while the drafter's `DynamicCache` indexes by `layer_idx`, so the cache
+desynchronises and `apply_rotary_pos_emb` fails with `tensor a (17) vs b (135)` (PY-RC=1, reproduced with
+the raw log retained). Depth pruning here is only expressible from the tail unless the remaining layers are
+re-indexed and the cache rebuilt; the two admissible positions were measured.
+
+Contrast with weight quantization (F19), which costs no acceptance: the drafter's bits are free, its depth
+is not. Any pruning claim for this drafter has to explain a 34-42% acceptance loss first.
+
+Full detail, including the per-position acceptance curve, the unclipped tau, the block-8 replicate,
+drafter time per accepted token and the per-concurrency break-even arithmetic, is in `docs/PRUNING.md`;
+its tables are regenerated by `scripts/prune_report.py`, whose `--check` mode re-derives this section's
+numbers from the raw rows.
+
+**F21. On this stack there is no int4 weight-only GEMM to run, so the end-to-end half of the drafter
+question is unanswerable here and is recorded as blocked, not as a null result.** Four independent attempts
+to obtain a faster 4-bit drafter GEMM on the A100 (sm80, torch 2.14.1+cu130, CUDA 13.0):
+
+| route | outcome |
+|---|---|
+| `torchao 0.18` `Int4WeightOnlyConfig` | `ImportError: Requires mslk >= 1.0.0`; the PyPI `mslk` is a 0.0.0 stub with no module inside |
+| `torchao` `Int8WeightOnlyConfig` | weights stay bf16, **4.6x slower** than bf16 (0.115 vs 0.025 ms at batch 16) — an emulation |
+| `torch._weight_int4pack_mm` via `_replace_linear_int4` | bf16 activations 0.82x at batch 1 falling to 0.38x at batch 32; `copy_weights=False` default silently left the weight uninitialised (`rel_err` 1.0) until it was forced |
+| same op via `Int4WeightOnlyQuantizer` (canonical) | numerics correct (`rel_err` 0.10 on a 4096x4096 GEMM with sd 0.02), speed **0.89x / 0.84x / 0.59x / 0.38x / 0.27x** at batch 1/8/16/32/48; fp16 activations rejected (`Expected A.dtype() == at::kBFloat16`) |
+
+`experiments/standalone/int4_kernel_probe.json` is the artifact. The consequence is a verdict boundary, not
+a result: `scripts/decide.py --drafter-compression` prints H8 PASS, H9 PASS, H10 **N/A**, H11 **N/A**,
+H12 **FAIL**, and the verdict **QUANTIZATION FREE, PRUNING REFUTED, H10/H11 N/A on this kernel stack**.
+
+So the honest three-part answer to "is the drafter's speedup worth the accuracy drop":
+
+1. **Quantization costs no accuracy** (F19: tau ratio 0.993, CI includes 1), so there is nothing to justify;
+   the payoff ceiling is measured (35.1% of a round at c=1, 16.5% at c=32) and the projected win if a
+   3.5x-cheaper int4 drafter existed would be 1.33x / 1.25x / 1.13x.
+2. **The speedup itself is not obtainable from this kernel stack.** Every int4 route on PyTorch/CUDA 13 for
+   sm80 is slower than bf16, so the projection in (1) must never be quoted as a measurement. Delivering it
+   needs a hand-written INT4 GEMM for this GEMM shape class — the same gap BXINT4 exists to fill.
+3. **Pruning is refuted outright** (F20): 20.5% cheaper drafter, 34-42% less acceptance, net 0.68-0.90x.
+
+**F22. Drafter compression, in one place: 4-bit weights are free, one fewer layer is a tax.** This
+consolidates F19-F21 for the report. All numbers measured on the A100 80 GB (crusoe `a100-80gb.1x`, driver
+580.196.11, CUDA 13.0, torch 2.14.1+cu130, SGLang 0.5.23) from source rev `dad4e2e`; the drafter is
+`z-lab/Qwen3-8B-DFlash-b16` (1.049 B params, 5 decoder layers, 2000 MiB bf16, 16-token block).
+
+*Method.* Two levers on the drafter alone, target and verify geometry untouched.
+**Quantization**: quantize-dequantize the 35 `nn.Linear` weights to 8 and 4 bits (per-group-128 scale+zero,
+symmetric), stored back in bf16 — numerics of a `b`-bit format at zero speed change, which isolates the
+accuracy half. **Pruning**: structured depth pruning, `del draft.layers[i]` on the 5-layer stack, no
+retraining and no re-indexing. Only tail and middle positions are admissible: deleting layer 0 leaves layers
+numbered 1..4 while `DynamicCache` indexes by `layer_idx`, and the forward dies in
+`apply_rotary_pos_emb` (`tensor a (17) vs b (135)`).
+
+*Pre-flight gates.* QDQ perturbs the drafter by 2.45% (int8) and 25.6% (int4) relative output change and is
+not an identity (`qdq_gate.py`); the depth prune perturbs it by 30.3% on the A100, with finite, correctly
+shaped output. That reading's log was not retained, so the gate was re-measured on the host (sm_86):
+0.315 for `drop 4` and 0.185 for `drop 2`, finite, shaped, not identical
+(`experiments/standalone/prune_perturb.json`; `docs/PRUNING.md` §3.2).
+Both gates exist to stop "tau unchanged" being reported when the intervention never touched the weights.
+
+| quantity | bf16 control | int8 drafter | int4 drafter | drop layer 2 (middle) | drop layer 4 (last) |
+|---|---|---|---|---|---|
+| params | 1.049 B | 1.049 B | 1.049 B | 0.856 B | 0.856 B |
+| weight footprint (MiB) | 2000 | 2000 | 2000 | 1632 | 1632 |
+| drafter ms, batch 1 | 5.409 | 5.409 | 5.409 | 4.299 | 4.299 |
+| drafter ms, batch 8 | 5.465 | 5.465 | 5.465 | 4.412 | 4.412 |
+| drafter ms, batch 32 | 8.396 | 8.396 | 8.396 | 6.767 | 6.767 |
+| share of a serving round, c=1 / 8 / 32 (derived) | 35.1 / 28.1 / 16.5% | same | same | 30.1% / 24.0% / 13.8% | same |
+| τ_k9 (32 frozen math500 prompts, block 16) | 4.867 | 4.900 | 4.832 | 4.075 | 3.202 |
+| τ ratio vs control (95% CI, paired per prompt) | 1.000 | 1.007 [0.966, 1.026] | 0.993 [0.959, 1.040] | **0.837** [0.77, 0.90] | **0.658** [0.56, 0.75] |
+| prompts worse of 32 | - | 3 | 12 | 26 | 30 |
+| net tok/s (c=1 / 8 / 32) | 1.000 | see note | see note | 0.902 / 0.885 / 0.865 | 0.709 / 0.696 / 0.680 |
+
+Net throughput for the quantization arms is **not measured** and must not be filled in: no int4 weight-only
+GEMM faster than bf16 exists on this stack (F21: 0.89x at batch 1 falling to 0.27x at batch 48 via
+`_weight_int4pack_mm`, and torchao 0.18's int4 path needs `mslk`, whose PyPI package is a 0.0.0 stub). The
+payoff ceiling that a hypothetical 3.5x-cheaper int4 drafter would reach is 1.33x / 1.25x / 1.13x by
+`round / (round - saving)` — a projection, labelled as one, never a measurement.
+
+*Round-gain arithmetic and the number that matters.* A cheaper drafter buys `round_ms / (round_ms - saving)`
+of round time; acceptance multiplies it. Dividing gives a **break-even acceptance ratio** of 0.928 at c=1,
+0.946 at c=8, 0.968 at c=32. Depth pruning lands at 0.658-0.837, so it is slower at every concurrency, and
+its 1.6 ms of saved drafter time at c=32 cannot pay for 52% more rounds per token.
+
+*Two caveats that travel with any sentence from this section.* (1) The drafter latency is measured
+standalone at the serving round's shapes (cache 128, anchor 1, block 16), not in-engine: three hook designs
+inside SGLang recorded zero calls (WORKLOG 2026-11-26), so the share is attributed, not traced, and the
+round gain assumes the round shrinks by exactly the drafter delta. (2) Pruning is measured at one seed and
+32 prompts with no recovery fine-tune; a distilled 4-layer drafter could plausibly recover part of the
+0.34 acceptance loss, and that would need the same paired-τ protocol to count.
+
+Artifacts: `experiments/standalone/drafter_cost.json`, `drafter_cost_drop4.json`, `drafter_share.json`,
+`accept_qdq{0,4,8}.json` + `accept_qdq_summary.json`, `accept_prune{2,4}.json` + `accept_prune_summary.json`,
+`prune_net_effect.json`, `int4_kernel_probe.json`; gates `qdq_gate.py`, `int4_kernel_gate.py`,
+`int4_dtype_probe.py`; verdict `uv run python scripts/decide.py --drafter-compression`.

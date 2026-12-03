@@ -1,6 +1,6 @@
 # RUNBOOK — fresh clone to a measured verdict
 
-Brev A100 80 GB, `ubuntu@<ip>`, driver 565.57.01, CUDA 12.6, repo `~/dflash-joint-budget`, venv `~/.venv312`. Run everything **on the box**, from `~/dflash-joint-budget`, after `source ~/dflash_env.sh` (sets `$PY`, `$REPO`, `PYTHONPATH`, `HF_HOME`, `CUDA_HOME`). Only value you supply: `BOX_HOST` in §4.
+Brev A100 80 GB, `ubuntu@<ip>`, driver 580.196.11, CUDA 13.0, repo `~/dflash-joint-budget`, venv `~/.venv312`. Run everything **on the box**, from `~/dflash-joint-budget`, after `source ~/dflash_env.sh` (sets `$PY`, `$REPO`, `PYTHONPATH`, `HF_HOME`, `CUDA_HOME`, and puts `~/.venv312/bin` on `PATH` so flashinfer finds `ninja`). Only value you supply: `BOX_HOST` in §4.
 
 Three rules; breaking one voids the run:
 1. `results/` receives **only** `scripts/run_grid.py` records. E0 JSON → `logs/`, the E1 probe → `results_e1/`: a stray `e0.json` in `results/` makes `decide.py` die on a missing-key `ValueError` before any verdict prints (verified).

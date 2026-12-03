@@ -1,0 +1,31 @@
+{
+ "drafter": "z-lab/Qwen3-8B-DFlash-b16",
+ "dtype": "bfloat16",
+ "layers": 5,
+ "params": 1048626432,
+ "gpu": "NVIDIA GeForce RTX 3050 Laptop GPU",
+ "torch": "2.15.0+cu132",
+ "compute_capability": "8.6",
+ "quantity": "||out_pruned - out_base|| / ||out_base|| on one fixed batch",
+ "inputs": "qdq_gate.make_inputs(batch=8, ctx=128, blk=16, th=20480, h=4096), seed 1234",
+ "base_finite": true,
+ "rows": [
+  {
+   "dropped_index": 2,
+   "layers_after": 4,
+   "rel_change": 0.1845703125,
+   "finite": true,
+   "shape_ok": true,
+   "identical": false
+  },
+  {
+   "dropped_index": 4,
+   "layers_after": 4,
+   "rel_change": 0.314453125,
+   "finite": true,
+   "shape_ok": true,
+   "identical": false
+  }
+ ],
+ "why_not_qdq_gate": "qdq_gate.py deepcopies the 2 GB drafter, which OOMs below ~4.5 GB VRAM; this probe reloads instead of deepcopying, same inputs and same metric"
+}

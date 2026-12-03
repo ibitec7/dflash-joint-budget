@@ -1,0 +1,128 @@
+{
+ "drafter": "z-lab/Qwen3-8B-DFlash-b16",
+ "calls": {
+  "eager": 1210,
+  "captured": 0
+ },
+ "timed_samples": 1210,
+ "class": {
+  "module": "transformers_modules.z_hyphen_lab.Qwen3_hyphen_8B_hyphen_DFlash_hyphen_b16.9b41424b7109f9c5413454f481b09a82b85333f4.dflash",
+  "name": "DFlashDraftModel",
+  "file": "/home/ubuntu/.cache/huggingface/modules/transformers_modules/z_hyphen_lab/Qwen3_hyphen_8B_hyphen_DFlash_hyphen_b16/9b41424b7109f9c5413454f481b09a82b85333f4/dflash.py"
+ },
+ "per_batch_eager_ms": {
+  "1": {
+   "n": 242,
+   "ms_p50": 5.262847900390625,
+   "ms_p95": 5.445631980895996,
+   "ms_mean": 6.390542881547912
+  },
+  "4": {
+   "n": 242,
+   "ms_p50": 5.251071929931641,
+   "ms_p95": 5.475327968597412,
+   "ms_mean": 5.28589647269446
+  },
+  "8": {
+   "n": 242,
+   "ms_p50": 5.365247964859009,
+   "ms_p95": 5.601280212402344,
+   "ms_mean": 5.403952659654223
+  },
+  "16": {
+   "n": 242,
+   "ms_p50": 5.391871929168701,
+   "ms_p95": 5.652480125427246,
+   "ms_mean": 5.428482122657713
+  },
+  "32": {
+   "n": 242,
+   "ms_p50": 8.29695987701416,
+   "ms_p95": 8.351743698120117,
+   "ms_mean": 8.327578450037429
+  }
+ },
+ "shapes": [
+  {
+   "batch": 1,
+   "hidden_len": 1,
+   "block_len": 16,
+   "cache_len": 145,
+   "pos_len": 17,
+   "count": 240
+  },
+  {
+   "batch": 4,
+   "hidden_len": 1,
+   "block_len": 16,
+   "cache_len": 145,
+   "pos_len": 17,
+   "count": 240
+  },
+  {
+   "batch": 8,
+   "hidden_len": 1,
+   "block_len": 16,
+   "cache_len": 145,
+   "pos_len": 17,
+   "count": 240
+  },
+  {
+   "batch": 16,
+   "hidden_len": 1,
+   "block_len": 16,
+   "cache_len": 145,
+   "pos_len": 17,
+   "count": 240
+  },
+  {
+   "batch": 32,
+   "hidden_len": 1,
+   "block_len": 16,
+   "cache_len": 145,
+   "pos_len": 17,
+   "count": 240
+  },
+  {
+   "batch": 1,
+   "hidden_len": 112,
+   "block_len": 16,
+   "cache_len": 128,
+   "pos_len": 128,
+   "count": 2
+  },
+  {
+   "batch": 4,
+   "hidden_len": 112,
+   "block_len": 16,
+   "cache_len": 128,
+   "pos_len": 128,
+   "count": 2
+  },
+  {
+   "batch": 8,
+   "hidden_len": 112,
+   "block_len": 16,
+   "cache_len": 128,
+   "pos_len": 128,
+   "count": 2
+  },
+  {
+   "batch": 16,
+   "hidden_len": 112,
+   "block_len": 16,
+   "cache_len": 128,
+   "pos_len": 128,
+   "count": 2
+  },
+  {
+   "batch": 32,
+   "hidden_len": 112,
+   "block_len": 16,
+   "cache_len": 128,
+   "pos_len": 128,
+   "count": 2
+  }
+ ],
+ "note": "ms are eager forwards only (events are illegal inside CUDA graph capture); hidden_len is len(target_hidden), pos_len is len(position_ids)"
+}

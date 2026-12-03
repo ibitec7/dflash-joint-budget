@@ -1,0 +1,16 @@
+{
+  "arm": "A0",
+  "benchmark": "math500",
+  "concurrency": 1,
+  "seed": 0,
+  "draft_width": 16,
+  "verify_columns": 17,
+  "prompts": 4,
+  "tau": 4.6835,
+  "tok_per_s": 240.2,
+  "ar_tok_per_s": 89.0,
+  "ms_per_round_p50": 15.3897,
+  "ms_per_round_p95": 15.418,
+  "exact_match_ar": 0.75,
+  "graph_recaptures": 0
+}

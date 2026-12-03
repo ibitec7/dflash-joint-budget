@@ -1,0 +1,19 @@
+{
+ "drafter": "z-lab/Qwen3-8B-DFlash-b16",
+ "pid": 77463,
+ "wrapped_classes": [],
+ "calls": {
+  "eager": 0,
+  "captured": 0
+ },
+ "timed_samples": 0,
+ "class": {
+  "module": "transformers_modules.z_hyphen_lab.Qwen3_hyphen_8B_hyphen_DFlash_hyphen_b16.9b41424b7109f9c5413454f481b09a82b85333f4.dflash",
+  "name": "DFlashDraftModel",
+  "resolved_via": "get_class_from_dynamic_module",
+  "hook": "torch.nn.Module._call_impl (type-name filter)"
+ },
+ "per_batch_eager_ms": {},
+ "shapes": [],
+ "note": "ms are eager forwards only (events are illegal inside CUDA graph capture); hidden_len is len(target_hidden), pos_len is len(position_ids)"
+}
